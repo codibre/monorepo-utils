@@ -2,6 +2,7 @@
 import { checkAll } from './check';
 import { addFiles } from './add';
 import { refreshLoom } from './refresh';
+import { updateLoom } from './update';
 import { loadConfig } from './config';
 import { LoomError } from './errors';
 import { initRepo, serializeConfig } from './init';
@@ -43,6 +44,7 @@ const addShared = (cmd: Command): Command =>
 interface RunOpts extends SharedOpts {
   dryRun?: boolean;
   verbose?: boolean;
+  rebuild?: boolean;
 }
 
 interface InitOpts extends RunOpts {
@@ -392,47 +394,115 @@ export async function main(
     program
       .command('refresh [filenames...]')
       .description(
-        're-derive managed entries from the CURRENT workspace state: manual ' +
-          'configs in a new project (or hand edits of generated ones) become ' +
-          'rules, so the loom does not need manual editing; entry keys, ' +
-          'curated excludes and untouched entries survive; then sync and ' +
-          "refresh the git contract exactly like init's block",
+        'reconcile the loom with on-disk reality. Default: absorb drift ' +
+          'conservatively — a workspace whose generated file was hand-edited ' +
+          'is split off by adding an exclude to the entry that covers it and ' +
+          'declaring a new entry with the adopted content before it; ' +
+          'existing defaults, rules, templates and includes are never ' +
+          'rewritten. --rebuild: redraw every managed entry from the current ' +
+          'workspace state — manual configs become re-clustered rules, and ' +
+          'entry keys, curated excludes and untouched entries survive; the ' +
+          'periodic compaction. Both modes then sync and refresh the git ' +
+          "contract exactly like init's block",
+      )
+      .option(
+        '--rebuild',
+        'redraw managed entries from the workspace instead of absorbing drift',
       )
       .option('--dry-run', 'print the loom refresh would write; change nothing')
       .option('--verbose', 'also list unchanged files'),
   ).action(async (filenames: string[], opts: RunOpts) => {
     const root = path.resolve(process.cwd(), opts.root);
-    const result = await refreshLoom(root, {
+    const common = {
       configPath: opts.config,
       filenames: filenames.length > 0 ? filenames : undefined,
       dryRun: opts.dryRun === true,
       runner: deps.runner,
-    });
-    for (const report of result.reports) {
-      const mark =
-        report.status === 'updated'
-          ? '~'
-          : report.status === 'preserved'
-            ? '='
-            : ' ';
-      const reason = report.reason === undefined ? '' : ` (${report.reason})`;
+    };
+    if (opts.rebuild === true) {
+      const result = await refreshLoom(root, common);
+      for (const report of result.reports) {
+        const mark =
+          report.status === 'updated'
+            ? '~'
+            : report.status === 'preserved'
+              ? '='
+              : ' ';
+        const reason = report.reason === undefined ? '' : ` (${report.reason})`;
+        console.log(
+          `${mark} ${report.file}: rules ${report.rules[0]} → ${report.rules[1]} — ${report.status}${reason}`,
+        );
+      }
+      if (opts.dryRun === true) {
+        if (result.changed) {
+          console.log(`# loom refresh would write to ${result.configPath}:`);
+          process.stdout.write(result.newConfig);
+        } else {
+          console.log('loom already matches the workspace state');
+        }
+        return;
+      }
       console.log(
-        `${mark} ${report.file}: rules ${report.rules[0]} → ${report.rules[1]} — ${report.status}${reason}`,
+        result.changed
+          ? `wrote ${result.configPath}`
+          : 'loom already matches the workspace state',
+      );
+      if (result.gitRepo) {
+        console.log(
+          `git: untracked ${result.untracked.length} file(s), gitignore block updated (${result.ignorePatterns.length} pattern(s))`,
+        );
+      }
+      if (result.sync) {
+        printSync(result.sync, opts.verbose === true);
+      }
+      return;
+    }
+    const result = await updateLoom(root, common);
+    for (const report of result.reports) {
+      console.log(
+        `~ ${report.key} (${report.file}): ${report.diverging.length} diverging workspace(s): ${report.diverging.join(', ')}`,
+      );
+      if (report.excludeAdded.length > 0) {
+        console.log(`  exclude + ${report.excludeAdded.join(', ')}`);
+      } else {
+        console.log('  exclude untouched (entry keeps no workspace)');
+      }
+      for (const created of report.newEntries) {
+        console.log(
+          `  + ${created.key} include ${created.include} ← ${created.workspaces.join(', ')}`,
+        );
+      }
+    }
+    for (const item of result.unclaimed) {
+      console.log(
+        `? ${item.workspace}/${item.file} is claimed by no entry — left alone ('add', or 'refresh --rebuild', adopts it)`,
+      );
+    }
+    for (const item of result.unparseable) {
+      console.log(
+        `! ${item.workspace}/${item.file} is unparsable, not adopted (${item.reason})`,
+      );
+    }
+    if (result.reports.length === 0) {
+      console.log(
+        'no divergence found — every generated file matches its entry',
       );
     }
     if (opts.dryRun === true) {
       if (result.changed) {
         console.log(`# loom refresh would write to ${result.configPath}:`);
         process.stdout.write(result.newConfig);
-      } else {
-        console.log('loom already matches the workspace state');
       }
+      if (result.sync) {
+        printSync(result.sync, opts.verbose === true);
+      }
+      console.log('(dry run — nothing written)');
       return;
     }
     console.log(
       result.changed
         ? `wrote ${result.configPath}`
-        : 'loom already matches the workspace state',
+        : 'loom already absorbs every generated file',
     );
     if (result.gitRepo) {
       console.log(
