@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.0](https://github.com/codibre/monorepo-utils/compare/config-loom%400.11.1...config-loom%400.12.0) (2026-12-01)
+
+### Features
+
+* **config-loom:** refresh reconciles disk — absorbs drift by default, --rebuild redraws ([9e98ea0](https://github.com/codibre/monorepo-utils/commit/9e98ea0cba4bf2256f130ace96c3a1b824dee101))
+
 ## [0.11.1](https://github.com/codibre/monorepo-utils/compare/config-loom%400.11.0...config-loom%400.11.1) (2026-12-01)
 
 ### Bug Fixes
