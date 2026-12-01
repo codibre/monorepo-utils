@@ -38,6 +38,8 @@ export type {
   RefreshResult,
   RefreshEntryReport,
 } from './refresh';
+export { updateLoom } from './update';
+export type { UpdateOptions, UpdateResult, UpdateSplitReport } from './update';
 export { KNOWN_TEMPLATES } from './registry';
 export type { KnownTemplate } from './registry';
 export { syncAll } from './sync';
@@ -50,6 +52,8 @@ export {
   serializeConfig,
   synthesizePattern,
   synthesizeExclude,
+  isTsConfigName,
+  templateStemFromPattern,
   globToRegExpSource,
   KNOWN_CONFIG_FILES,
 } from './init';

@@ -155,7 +155,7 @@ function sharedLeadingToken(branches: string[]): string | undefined {
  * other regex syntax are not "simple" — a derived name there could
  * misrepresent the scope.
  */
-function templateStemFromPattern(pattern: string): string | undefined {
+export function templateStemFromPattern(pattern: string): string | undefined {
   let p = pattern;
   if (p.startsWith('^')) p = p.slice(1);
   if (p.endsWith('$')) p = p.slice(0, -1);
@@ -965,7 +965,7 @@ function isEmptyPatch(value: JsonValue): boolean {
  * path-like values follow TypeScript semantics, where `./dist` and `dist`
  * (or `src` and `src` plus a recursive glob) address the same thing.
  */
-function isTsConfigName(file: string): boolean {
+export function isTsConfigName(file: string): boolean {
   return /^(?:ts|js)config(?:\..+)?\.json$/.test(file);
 }
 

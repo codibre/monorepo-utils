@@ -403,9 +403,12 @@ config-loom <command> [options]
   add      Seed managed files that exist nowhere yet: config-loom add <file...>
            Content comes from --template or from the built-in known templates
            (.release-it.js, .release-it.json — see "Growing the loom").
-  refresh  Re-derive managed entries from the current workspace state: manual
-           configs (e.g. in a brand-new project) become rules — no hand
-           editing of the loom. Optionally restrict: config-loom refresh a,b.
+  refresh  Reconcile the loom with on-disk reality: by default absorbs drift
+           conservatively (a hand-edited workspace is split off — exclude on
+           its entry, a new entry with the adopted content declared before
+           it; reviewed defaults, rules and templates are never rewritten).
+           --rebuild redraws every managed entry from disk — the periodic
+           compaction. Optionally restrict: config-loom refresh a,b.
   sync     Generate every managed file (creates/updates only what changed).
   check    Exit 1 if any managed file is missing or stale. Never writes.
   wire     (Re)apply the integration: postinstall in the root package.json,
@@ -434,7 +437,7 @@ config-loom <command> [options]
 
 ## Growing the loom: `add` and `refresh`
 
-`init` discovers what exists; these two commands *grow* and *heal*.
+`init` discovers what exists; these commands _grow_ and _heal_.
 
 ### `add` — seed a file that exists nowhere yet
 
@@ -452,7 +455,7 @@ config-loom add .eslintrc.json --template templates/eslint.json --include 'apps/
 Content sources, in order: `--template <repo-relative path>`; the
 **current on-disk instances**, clustered with init's exact machinery — if
 workspaces already carry the file (even in divergent flavors like a cargo
-release hook), every variant is *adopted* as default + rules and nothing
+release hook), every variant is _adopted_ as default + rules and nothing
 is rewritten; the source is reported as `disk`. Only when no workspace
 has the file does the built-in **known templates** registry
 (`KNOWN_TEMPLATES`: `.release-it.js` and `.release-it.json`, each wiring
@@ -465,27 +468,60 @@ to one `../` per workspace path segment, so `apps/api` renders
 `require('../.release-it.base.js')`. The loom keeps the token; only
 rendering expands it.
 
-### `refresh` — let the workspace state update the loom
+### `refresh` — reconcile the loom with on-disk reality
 
-A new project lands with a hand-written `tsconfig.json`, or someone edits
-a generated file to fit it — normally that drift fights `sync`. `refresh`
-reverses the flow: it re-clusters every current file with init's exact
-machinery and rewrites each managed entry so the loom reproduces the
-workspace as it is, then syncs and refreshes the git contract. Run it
-after adopting files by hand; it is idempotent (a second run reports
-"loom already matches the workspace state").
+Someone hand-edits a generated file, or a new project lands with
+hand-written configs — normally that drift fights `sync`. `refresh`
+reverses the flow, and its **default mode is the safe one: it only ever
+adds**. For every workspace whose file no longer matches what the entry
+covering it renders:
+
+1. the existing entry gets an `exclude` covering the diverging
+   workspaces (a validated family pattern when one exists; curated
+   exclude entries survive verbatim);
+2. one new entry per distinct diverging content is declared **before**
+   that entry, carrying `filename:`, an `include` over its workspaces
+   and the adopted content inline as `default`.
+
+Existing `default`s, `rules`, `template`s and `include`s are **never**
+rewritten — reviewed entries stay frozen and the drift shows up as new
+scope. The ordering is required by the scope law (an entry's `exclude`
+is decisive — a later entry cannot revive a file it kills); the added
+`exclude` documents the split and protects the remaining workspaces if
+the new entry is ever removed. Divergence is judged with the loom's own
+equivalence notions — token signature for `ts`, canonical document for
+`yaml`, and tsconfig semantic equality (`./src` ≡ `src`) so spelling
+never splits an entry. Files that fail to parse, and files claimed by no
+entry at all, are reported and left alone; adopting those is `add` or
+`--rebuild` territory. Idempotent: a second run finds nothing.
 
 ```sh
-config-loom refresh                    # re-derive every managed entry
+config-loom refresh                    # absorb every divergence found
 config-loom refresh tsconfig.json      # just this one
 config-loom refresh --dry-run          # print the loom it would write
 ```
 
-What survives untouched: entry keys (alias keys keep working), curated
-top-level `exclude`, entries outside the requested filenames, entries
-sharing one filename, and entries whose files exist nowhere right now.
-`refresh` replaces `template:` sources with the inline rules found on
-disk — the workspace becomes the source of truth.
+**`--rebuild` is the compaction step**: it redraws every managed entry
+from the current files with init's exact machinery — re-clustering
+`default` + `rules`, generalizing pattern keys, folding converged
+workspaces back into the default and pruning rules for workspaces that
+no longer exist. Reach for it after restructuring, not after a single
+hand edit. What survives untouched: entry keys (alias keys keep
+working), curated top-level `exclude`, entries outside the requested
+filenames, entries sharing one filename — the splits the default mode
+created are respected, and folding one back is a curation call (delete
+the split entry, `--rebuild` re-clusters the rest) — and entries whose
+files exist nowhere right now. `--rebuild` replaces `template:` sources
+with the inline rules found on disk — the workspace becomes the source
+of truth.
+
+```sh
+config-loom refresh --rebuild          # redraw every managed entry
+config-loom refresh --rebuild --dry-run
+```
+
+Positioning: `sync` **pushes** the loom to disk; `refresh` **pulls**
+reality back — additively by default, wholesale under `--rebuild`.
 
 ## Programmatic API
 
@@ -498,6 +534,7 @@ import {
   initRepo,
   addFiles,
   refreshLoom,
+  updateLoom,
   KNOWN_TEMPLATES,
   deepMerge,
   computeDelta,
