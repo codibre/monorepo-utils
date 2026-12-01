@@ -64,9 +64,9 @@ export function tsConfig(overrides: Record<string, unknown> = {}): string {
 }
 
 /**
- * Test stand-in for `pnpm -r exec pwd`: expands the fixture's
- * pnpm-workspace.yaml globs the way pnpm would and prints one absolute path
- * per workspace, so e2e tests never need a real pnpm install.
+ * Test stand-in for `pnpm -r exec node -p process.cwd()`: expands the
+ * fixture's pnpm-workspace.yaml globs the way pnpm would and prints one
+ * absolute path per workspace, so e2e tests never need a real pnpm install.
  */
 export const fakePnpmRunner: WorkspaceRunner = async (root) => {
   const raw = await readFile(path.join(root, 'pnpm-workspace.yaml'), 'utf8');
