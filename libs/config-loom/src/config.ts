@@ -435,7 +435,7 @@ export function compileConfig(
 
   if ('workspaces' in input) {
     errors.push(
-      '"workspaces" is not supported: workspace directories come from pnpm itself (`pnpm -r exec pwd`)',
+      '"workspaces" is not supported: workspace directories come from pnpm itself (`pnpm -r exec`)',
     );
   }
 

@@ -15,7 +15,8 @@ import type { SyncResult } from './types';
 
 const EPILOGUE = `
 Requires a pnpm workspace at the repo root: workspaces come from
-  'pnpm -r exec pwd' (other package managers may come later).
+  pnpm itself via 'pnpm -r exec node -p process.cwd()' (other package
+  managers may come later).
 
 Wiring (install as a root devDependency, then one line in package.json):
   "scripts": { "postinstall": "config-loom sync" }
