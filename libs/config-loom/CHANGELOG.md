@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.11.1](https://github.com/codibre/monorepo-utils/compare/config-loom%400.11.0...config-loom%400.11.1) (2026-12-01)
+
+### Bug Fixes
+
+* **config-loom:** enumerate workspaces os-agnostically ([48fe532](https://github.com/codibre/monorepo-utils/commit/48fe5326f96b4665af918bd7c98a99dd5ccf1a3f))
+
 ## [0.11.0](https://github.com/codibre/monorepo-utils/compare/config-loom%400.10.0...config-loom%400.11.0) (2026-11-19)
 
 ### Features
