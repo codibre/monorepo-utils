@@ -48,3 +48,13 @@ Thumbs.db
 .npm
 .node_repl_history
 *.tgz
+
+# BEGIN config-loom generated files
+# Patterns synthesized by `config-loom init` from the pnpm workspace
+# globs; wildcards are intentional so new projects are covered without
+# editing this file. Hand-edit config-loom.yaml; 'config-loom init
+# --force' regenerates the block.
+libs/**/eslint.config.mjs
+libs/**/tsconfig.build.json
+libs/**/tsconfig.json
+# END config-loom generated files
