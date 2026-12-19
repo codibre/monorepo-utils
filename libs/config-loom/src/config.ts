@@ -578,36 +578,6 @@ export async function resolveTemplates(
   return { ...input, files };
 }
 
-/** Every template path referenced by a raw config input, sorted. */
-export function collectTemplatePaths(input: unknown): string[] {
-  if (!isPlainObject(input) || !isPlainObject(input.files)) {
-    return [];
-  }
-  const found = new Set<string>();
-  for (const spec of Object.values(input.files)) {
-    if (!isPlainObject(spec)) {
-      continue;
-    }
-    const template = (spec as { template?: unknown }).template;
-    if (typeof template === 'string' && template.length > 0) {
-      found.add(template);
-    }
-    const rules = (spec as { rules?: unknown }).rules;
-    if (Array.isArray(rules)) {
-      for (const rule of rules) {
-        if (!isPlainObject(rule)) {
-          continue;
-        }
-        const ruleTemplate = (rule as { template?: unknown }).template;
-        if (typeof ruleTemplate === 'string' && ruleTemplate.length > 0) {
-          found.add(ruleTemplate);
-        }
-      }
-    }
-  }
-  return [...found].sort();
-}
-
 /**
  * Locate the loom file: the explicit path (must exist) or the first
  * default name at the repo root. Errors mirror loadConfig's message so
