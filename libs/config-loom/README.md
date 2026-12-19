@@ -40,7 +40,8 @@ files:
 ```
 
 Then every workspace gets its `tsconfig.json` regenerated before any turbo
-command runs — from the turbo cache when nothing changed, so the cost is zero.
+command runs — and when wired as a turbo task the task is `cache: false`,
+so a stale cache entry can never hide a newly added workspace.
 The generated files are **gitignored**: no more config diffs in pull requests,
 no more someone hand-editing a generated file.
 
@@ -128,9 +129,9 @@ joins the `default` outright.
 ```
 
 `init` writes exactly this. If the repo also has a **`turbo.json`**, init
-wires that too — the `//#config-loom` root task (with `outputs` derived from
-your real workspaces) plus `dependsOn: ["//#config-loom"]` on every other
-task, and the small `config-loom` script the task runs. All edits are
+wires that too — the `//#config-loom` root task (wired `{ "cache": false }`,
+see the Turborepo upgrade below) plus `dependsOn: ["//#config-loom"]` on
+every other task, and the small `config-loom` script the task runs. All edits are
 surgical (jsonc-parser): comments and formatting survive, nothing that
 exists is overwritten (a custom `postinstall` earns a note to chain
 `config-loom sync` instead), and everything is idempotent — `config-loom
@@ -147,33 +148,29 @@ all. Add a CI gate with a second script, since `check` never writes:
 ```
 
 **Optional Turborepo upgrade.** Turbo has no plugin API, but you can also
-declare a root task so every turbo command re-syncs first, cache-guarded —
-useful when installs run with `--ignore-scripts`, or when you want drift
-caught between commands rather than only at install time:
+declare a root task so every turbo command re-syncs first — useful when
+installs run with `--ignore-scripts`, or when you want drift caught between
+commands rather than only at install time:
 
 ```jsonc
 // turbo.json — also add script "config-loom": "config-loom sync"
 {
   "tasks": {
-    "//#config-loom": {
-      "inputs": [
-        "config-loom.yaml",
-        "config-loom.yml",
-        "pnpm-workspace.yaml",
-        // plus every `template:` file your config references — init adds them
-      ],
-      "outputs": ["apps/*/tsconfig.json", "libs/*/tsconfig.json"],
-      "cache": true,
-    },
+    "//#config-loom": { "cache": false },
     "build": { "dependsOn": ["//#config-loom", "^build"] },
     "test": { "dependsOn": ["//#config-loom"] },
   },
 }
 ```
 
-Declare **every** generated file in `outputs`: on a cache hit turbo restores
-exactly those paths. With the postinstall wiring you don't need this to make
-gitignored files reappear — install already does.
+The task is `{ "cache": false }` **only** — no `inputs`, no `outputs`. It
+must re-run on every turbo invocation so a stale cache entry can never hide
+a newly added workspace; the sync itself takes about a second and dependent
+tasks keep their own cache hits. `outputs` would be inert under `cache:
+false`, and with no `inputs` turbo's broad default applies — any root-file
+change re-runs the task — an accepted trade-off for never serving stale
+config. Never list package manifests in `inputs`: one global hash across
+every package would couple unrelated packages together.
 
 ## Before `init`: give your configs a base
 
@@ -273,8 +270,8 @@ Workspace discovery is delegated to pnpm itself — `pnpm -r exec pwd` runs in
 the repo root and every reported directory is a workspace (the root is not).
 That honours all of pnpm's own semantics without reimplementing them, so
 pnpm is required **for now**; support for other package managers may come
-later. `pnpm-workspace.yaml` stays a great `inputs` entry in your turbo task
-regardless: adding a project should re-run the generator.
+later. You do not need `pnpm-workspace.yaml` in any `inputs` list to catch
+new projects: the wired task is uncached and re-runs on every command.
 
 Per-entry fields:
 
@@ -317,7 +314,8 @@ files:
 
 `template` keeps big payloads out of the config (and syntax-highlighted on
 their own): repo-relative, must stay inside the repo, and — like the config
-itself — it is a turbo task `input`, so editing it re-runs the generator.
+itself — it is read on every run (the turbo task is uncached), so editing
+one takes effect on the next command.
 `init` does this for you: any rendered value longer than
 `--template-threshold` lines (default 40) is written to
 `.config-loom/<file>/default<ext>` — for rules, the file is named after the
@@ -325,9 +323,9 @@ rule's pattern when it is simple (a literal path `libs/core` → `core`, a
 naming family `packages/mq-.*` → `mq`, `.*-sdk` → `sdk`, an alternation
 `libs/(?:mq-one|mq-two)` → `mq`, a directory family `apps/.*` → `apps`),
 falling back to `rule-N<ext>` for regex shapes a stem could misrepresent —
-and referenced by `template:`. Those files are **inputs**: commit them
-together with `config-loom.yaml`. Pass `--template-threshold 0` to keep
-everything inline.
+and referenced by `template:`. The generator reads them on every run:
+commit them together with `config-loom.yaml`. Pass `--template-threshold 0`
+to keep everything inline.
 
 Rule semantics:
 

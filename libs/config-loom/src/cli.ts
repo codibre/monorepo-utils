@@ -7,8 +7,8 @@ import { loadConfig } from './config';
 import { LoomError } from './errors';
 import { initRepo, serializeConfig } from './init';
 import { syncAll } from './sync';
-import { deriveOutputs, wireRepo, type WireReport } from './wire';
-import { discoverWorkspaces, type WorkspaceRunner } from './workspaces';
+import { wireRepo, type WireReport } from './wire';
+import { type WorkspaceRunner } from './workspaces';
 import { Command, InvalidArgumentError } from 'commander';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -23,8 +23,8 @@ Wiring (install as a root devDependency, then one line in package.json):
   "scripts": { "postinstall": "config-loom sync" }
 
 Every pnpm install regenerates the managed files — fresh clones, CI, IDE.
-Optional Turborepo upgrade: a cached //#config-loom root task that
-build/test/lint depend on (see README).
+Optional Turborepo upgrade: an uncached (cache: false) //#config-loom root
+task that build/test/lint depend on (see README).
 `;
 
 /** Options every command accepts (declared per command, so --help is local). */
@@ -221,14 +221,10 @@ export async function main(
       .option('--dry-run', 'print what would happen; change nothing'),
   ).action(async (opts: SharedOpts & { dryRun?: boolean }) => {
     const root = path.resolve(process.cwd(), opts.root);
-    const { config } = await loadConfig(root, opts.config);
-    const workspaces = await discoverWorkspaces(
-      root,
-      config.exclude,
-      deps.runner,
-    );
+    // Validate the loom even though wiring no longer reads it: `wire` on a
+    // repo without a valid config-loom file must keep failing loudly.
+    await loadConfig(root, opts.config);
     const report = await wireRepo(root, {
-      outputs: deriveOutputs(workspaces, Object.keys(config.files)),
       dryRun: opts.dryRun === true,
       configPath: opts.config,
     });

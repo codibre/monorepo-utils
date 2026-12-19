@@ -1,7 +1,5 @@
-import { collectTemplatePaths, DEFAULT_CONFIG_FILENAMES } from './config';
 import { parseJsonc } from './jsonc';
 import { isPlainObject } from './util';
-import { parse as parseYaml } from 'yaml';
 import { applyEdits, modify, type ModificationOptions } from 'jsonc-parser';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -37,22 +35,6 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? '';
 }
 
-/**
- * Turbo `outputs` globs covering every managed file at every depth below
- * each top-level directory that holds workspaces. New sibling projects are
- * matched automatically; the list stays human-editable afterwards.
- */
-export function deriveOutputs(workspaces: string[], files: string[]): string[] {
-  const tops = [...new Set(workspaces.map((w) => w.split('/')[0] ?? w))];
-  const globs = new Set<string>();
-  for (const top of tops.sort()) {
-    for (const file of files) {
-      globs.add(`${top}/**/${file}`);
-    }
-  }
-  return [...globs].sort();
-}
-
 async function readTextOrNull(target: string): Promise<string | null> {
   try {
     return await readFile(target, 'utf8');
@@ -63,35 +45,19 @@ async function readTextOrNull(target: string): Promise<string | null> {
 
 /**
  * Wire a repository: add `"postinstall": "config-loom sync"` to the root
- * package.json and, when `turbo.json` exists, a cached `//#config-loom` root
- * task that every other task depends on. Edits are surgical (jsonc-parser
- * `modify`), so comments and surrounding formatting survive, and the whole
- * operation is idempotent. Existing scripts are never overwritten — a
- * pre-existing postinstall earns a note telling you to chain the command.
+ * package.json and, when `turbo.json` exists, a `//#config-loom` root task
+ * wired `{ "cache": false }` — it re-runs on every turbo invocation, so a
+ * stale cache entry can never hide a newly added workspace — that every
+ * other task depends on. Edits are surgical (jsonc-parser `modify`), so
+ * comments and surrounding formatting survive, and the whole operation is
+ * idempotent. Existing scripts are never overwritten — a pre-existing
+ * postinstall earns a note telling you to chain the command.
  */
 export async function wireRepo(
   root: string,
-  options: { outputs: string[]; dryRun?: boolean; configPath?: string },
+  options: { dryRun?: boolean; configPath?: string } = {},
 ): Promise<WireReport> {
   const report: WireReport = { scriptsAdded: [], notes: [], turbo: null };
-
-  // Template files referenced by the config are generation inputs too:
-  // editing one must miss the turbo cache and re-run the sync.
-  const templatePaths: string[] = [];
-  const configCandidates = options.configPath
-    ? [options.configPath]
-    : DEFAULT_CONFIG_FILENAMES.map((name) => path.join(root, name));
-  for (const candidate of configCandidates) {
-    const raw = await readTextOrNull(candidate);
-    if (raw !== null) {
-      try {
-        templatePaths.push(...collectTemplatePaths(parseYaml(raw)));
-      } catch {
-        // unparseable config: wire without template inputs
-      }
-      break;
-    }
-  }
 
   const turboPath = path.join(root, 'turbo.json');
   const turboText = await readTextOrNull(turboPath);
@@ -141,16 +107,11 @@ export async function wireRepo(
       ? (turbo[tasksKey] as Record<string, unknown>)
       : {};
 
-    const desired = {
-      inputs: [
-        'config-loom.yaml',
-        'config-loom.yml',
-        'pnpm-workspace.yaml',
-        ...templatePaths,
-      ],
-      outputs: options.outputs,
-      cache: true,
-    };
+    // Owner ruling: the task is `{ "cache": false }` ONLY — no `inputs`,
+    // no `outputs`. Uncached, so a stale cache entry can never hide a
+    // newly added workspace; `outputs` would be inert under `cache: false`
+    // anyway, and turbo's broad default inputs are the accepted trade-off.
+    const desired = { cache: false };
 
     let text = turboText;
     let addedTask = false;

@@ -330,21 +330,10 @@ describe('loom init', () => {
       await getRel(root, 'turbo.json'),
       'turbo.json',
     ) as unknown as {
-      tasks: Record<
-        string,
-        {
-          dependsOn?: unknown[];
-          cache?: boolean;
-          outputs?: unknown[];
-        }
-      >;
+      tasks: Record<string, { dependsOn?: unknown[]; cache?: boolean }>;
     };
     const rootTask = turbo.tasks['//#config-loom'];
-    expect(rootTask?.cache).toBe(true);
-    expect(rootTask?.outputs).toEqual([
-      'apps/**/tsconfig.json',
-      'libs/**/tsconfig.json',
-    ]);
+    expect(rootTask).toEqual({ cache: false });
     expect(turbo.tasks.build?.dependsOn).toEqual(['^build', '//#config-loom']);
     expect(rootTask?.dependsOn).toBeUndefined();
   });

@@ -1,4 +1,4 @@
-import { deriveOutputs, wireRepo } from '../../src/wire';
+import { wireRepo } from '../../src/wire';
 import { getRel, makeTempDir, putFile } from '../helpers';
 
 /** Drop full-line comments so JSON.parse can read a JSONC fixture. */
@@ -32,26 +32,10 @@ const TURBO_V2 = `{
 }
 `;
 
-describe('deriveOutputs', () => {
-  it('globs each top-level directory at any depth', () => {
-    expect(
-      deriveOutputs(
-        ['apps/api', 'apps/web', 'libs/ui/atoms'],
-        ['tsconfig.json', 'eslint.config.mjs'],
-      ),
-    ).toEqual([
-      'apps/**/eslint.config.mjs',
-      'apps/**/tsconfig.json',
-      'libs/**/eslint.config.mjs',
-      'libs/**/tsconfig.json',
-    ]);
-  });
-});
-
 describe('wireRepo', () => {
   it('adds scripts and the turbo root task, preserving comments', async () => {
     const root = await makeWireRepo(TURBO_V2);
-    const report = await wireRepo(root, { outputs: ['apps/**/tsconfig.json'] });
+    const report = await wireRepo(root);
 
     expect(report.scriptsAdded).toEqual(['postinstall', 'config-loom']);
     expect(report.turbo?.addedTask).toBe(true);
@@ -68,23 +52,41 @@ describe('wireRepo', () => {
     const turbo = JSON.parse(
       turboText.includes('//') ? stripComments(turboText) : turboText,
     );
-    expect(turbo.tasks['//#config-loom']).toEqual({
-      inputs: ['config-loom.yaml', 'config-loom.yml', 'pnpm-workspace.yaml'],
-      outputs: ['apps/**/tsconfig.json'],
-      cache: true,
-    });
+    expect(turbo.tasks['//#config-loom']).toEqual({ cache: false });
     expect(turbo.tasks.build.dependsOn).toEqual(['^build', '//#config-loom']);
     expect(turbo.tasks.test.dependsOn).toEqual(['//#config-loom']);
     expect(turbo.tasks.lint.dependsOn).toEqual(['^lint', '//#config-loom']);
   });
 
+  it('replaces a legacy cached task shape', async () => {
+    const legacy = JSON.stringify(
+      {
+        tasks: {
+          '//#config-loom': {
+            inputs: ['config-loom.yaml', 'pnpm-workspace.yaml'],
+            outputs: ['apps/**/tsconfig.json'],
+            cache: true,
+          },
+          build: { dependsOn: ['//#config-loom'] },
+        },
+      },
+      null,
+      2,
+    );
+    const root = await makeWireRepo(legacy);
+    const report = await wireRepo(root);
+    expect(report.turbo?.addedTask).toBe(true);
+    const turbo = JSON.parse(await getRel(root, 'turbo.json'));
+    expect(turbo.tasks['//#config-loom']).toEqual({ cache: false });
+  });
+
   it('is idempotent', async () => {
     const root = await makeWireRepo(TURBO_V2);
-    await wireRepo(root, { outputs: ['apps/**/tsconfig.json'] });
+    await wireRepo(root);
     const once = await getRel(root, 'turbo.json');
     const oncePkg = await getRel(root, 'package.json');
 
-    const second = await wireRepo(root, { outputs: ['apps/**/tsconfig.json'] });
+    const second = await wireRepo(root);
     expect(second.scriptsAdded).toEqual([]);
     expect(second.turbo).toBeNull();
     expect(second.notes).toEqual([]);
@@ -99,7 +101,7 @@ describe('wireRepo', () => {
       'package.json',
       JSON.stringify({ scripts: { postinstall: 'husky' } }, null, 2),
     );
-    const report = await wireRepo(root, { outputs: [] });
+    const report = await wireRepo(root);
     expect(report.scriptsAdded).toEqual(['config-loom']);
     expect(report.notes.join(' ')).toContain('husky');
     expect(
@@ -111,7 +113,7 @@ describe('wireRepo', () => {
     const root = await makeWireRepo(
       JSON.stringify({ pipeline: { build: {} } }, null, 2),
     );
-    const report = await wireRepo(root, { outputs: [] });
+    const report = await wireRepo(root);
     expect(report.turbo?.addedTask).toBe(true);
     const turbo = JSON.parse(await getRel(root, 'turbo.json'));
     expect(turbo.pipeline['//#config-loom']).toBeDefined();
@@ -122,10 +124,7 @@ describe('wireRepo', () => {
     const root = await makeWireRepo(TURBO_V2);
     const before = await getRel(root, 'turbo.json');
     const beforePkg = await getRel(root, 'package.json');
-    const report = await wireRepo(root, {
-      outputs: [],
-      dryRun: true,
-    });
+    const report = await wireRepo(root, { dryRun: true });
     expect(report.turbo?.addedTask).toBe(true);
     expect(await getRel(root, 'turbo.json')).toBe(before);
     expect(await getRel(root, 'package.json')).toBe(beforePkg);

@@ -27,7 +27,7 @@ import {
 } from './util';
 import type { WorkspaceRunner } from './workspaces';
 import { discoverWorkspaces, readWorkspaceGlobs } from './workspaces';
-import { deriveOutputs, wireRepo, type WireReport } from './wire';
+import { wireRepo, type WireReport } from './wire';
 import {
   access,
   mkdir,
@@ -332,7 +332,7 @@ export interface InitPlan {
   clusters: ClusterInfo[];
   /** Files skipped because they could not be parsed. Left untouched. */
   unmanaged: Array<{ workspace: string; file: string; reason: string }>;
-  /** Discovered workspace directories (used to derive turbo outputs). */
+  /** Discovered workspace directories. */
   workspaces: string[];
   /** Big values moved to `.config-loom/` files, referenced by `template:`. */
   templates: TemplateFile[];
@@ -1468,15 +1468,7 @@ export async function initRepo(
       plan,
       configPath,
       gitRepo,
-      wire: opts.noWire
-        ? null
-        : await wireRepo(root, {
-            outputs: deriveOutputs(
-              plan.workspaces,
-              Object.keys(plan.config.files),
-            ),
-            dryRun: true,
-          }),
+      wire: opts.noWire ? null : await wireRepo(root, { dryRun: true }),
       untracked: plan.managedFiles.filter((file) => tracked.has(file)),
       ignorePatterns: synthesizeIgnoreList(plan.managedEntries, globs, tracked),
     };
@@ -1540,10 +1532,6 @@ export async function initRepo(
     configPath,
   );
   const sync = await syncAll(config, root);
-  const wire = opts.noWire
-    ? null
-    : await wireRepo(root, {
-        outputs: deriveOutputs(plan.workspaces, Object.keys(config.files)),
-      });
+  const wire = opts.noWire ? null : await wireRepo(root);
   return { plan, configPath, gitRepo, untracked, ignorePatterns, sync, wire };
 }
