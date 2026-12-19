@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.1](https://github.com/codibre/monorepo-utils/compare/config-loom%400.12.0...config-loom%400.12.1) (2026-12-19)
+
+### Bug Fixes
+
+* **config-loom:** wire the turbo root task as cache-false only ([cd7381b](https://github.com/codibre/monorepo-utils/commit/cd7381b7c41f175c64180e561d6ee46c90b6e0d0))
+
 ## [0.12.0](https://github.com/codibre/monorepo-utils/compare/config-loom%400.11.1...config-loom%400.12.0) (2026-12-01)
 
 ### Features
